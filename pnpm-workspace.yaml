@@ -1,4 +1,0 @@
-minimumReleaseAgeExclude:
-  - '@babel/traverse@7.29.18'
-  - '@babel/parser@7.29.18'
-  - '@babel/types@7.29.18'
