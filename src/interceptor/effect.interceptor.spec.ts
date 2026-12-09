@@ -5,7 +5,13 @@ import { EffectRuntime } from '../runtime/effect-runtime.js';
 import { EffectInterceptor } from './effect.interceptor.js';
 
 const handlerReturning = (value: unknown): CallHandler => ({ handle: () => of(value) });
-const context = {} as ExecutionContext;
+const handler = () => undefined;
+class Owner {}
+
+const context = {
+  getClass: () => Owner,
+  getHandler: () => handler,
+} as unknown as ExecutionContext;
 
 describe('EffectInterceptor', () => {
   let runtime: EffectRuntime;
@@ -13,7 +19,7 @@ describe('EffectInterceptor', () => {
 
   beforeAll(async () => {
     runtime = await EffectRuntime.create();
-    interceptor = new EffectInterceptor(runtime);
+    interceptor = new EffectInterceptor(runtime, {});
   });
 
   afterAll(() => runtime.dispose());
