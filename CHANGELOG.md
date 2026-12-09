@@ -1,8 +1,8 @@
 # Changelog
 
-## 0.1.0
+## 0.2.0
 
-First release. Supports NestJS 12 and Effect 4.
+First release. Supports NestJS 12 and Effect 4. (Versions 0.1.x of this package name were used and unpublished by a previous owner in 2025.)
 
 - `EffectModule.forRoot` / `forRootAsync`: builds the Effect layer once at startup, fails fast when it cannot be built, releases scoped resources on shutdown, and rejects incomplete layers at compile time.
 - `@EffectController` / `@UseEffect`: handlers may return an `Effect` or be generator methods using `yield*`.
