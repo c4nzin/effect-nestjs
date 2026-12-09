@@ -6,4 +6,5 @@ export type EffectLayer = Layer.Layer<never, unknown, never>;
 export interface EffectModuleOptions {
   readonly layer?: EffectLayer;
   readonly errors?: ReadonlyArray<ErrorMapping>;
+  readonly logger?: boolean;
 }

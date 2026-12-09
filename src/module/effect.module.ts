@@ -8,7 +8,11 @@ import type { EffectModuleOptions } from './effect-module.options.js';
     {
       provide: EffectRuntime,
       inject: [EFFECT_MODULE_OPTIONS],
-      useFactory: (options: EffectModuleOptions) => EffectRuntime.create(options.layer),
+      useFactory: (options: EffectModuleOptions) =>
+        EffectRuntime.create(
+          options.layer,
+          options.logger === undefined ? {} : { logger: options.logger },
+        ),
     },
   ],
   exports: [EffectRuntime, EFFECT_MODULE_OPTIONS],

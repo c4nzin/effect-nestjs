@@ -9,6 +9,7 @@ const handler = () => undefined;
 class Owner {}
 
 const context = {
+  getType: () => 'rpc',
   getClass: () => Owner,
   getHandler: () => handler,
 } as unknown as ExecutionContext;

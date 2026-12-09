@@ -15,6 +15,9 @@ export {
   type HttpExceptionClass,
   mapError,
 } from './errors/error-mapping.js';
+export { makeNestLogger } from './logging/nest-logger.js';
+export { HttpRequest, type HttpHeaders, type HttpRequestShape } from './request/http-request.js';
+export { NestContext } from './request/nest-context.js';
 export { EffectInterceptor } from './interceptor/effect.interceptor.js';
 export { EffectModule } from './module/effect.module.js';
 export type {
@@ -22,5 +25,5 @@ export type {
   EffectModuleSyncOptions,
 } from './module/effect-module.definition.js';
 export type { EffectLayer, EffectModuleOptions } from './module/effect-module.options.js';
-export { EffectRuntime } from './runtime/effect-runtime.js';
+export { EffectRuntime, type EffectRuntimeOptions } from './runtime/effect-runtime.js';
 export { EffectRuntimeInitError } from './runtime/effect-runtime-init.error.js';
