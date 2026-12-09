@@ -22,7 +22,17 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Tag matches package version
         run: test "v$(node -p "require('./package.json').version")" = "${GITHUB_REF_NAME}"
-      - run: pnpm check
-      - run: pnpm publish --no-git-checks
+      - name: Skip versions that are already on npm
+        id: published
+        run: |
+          version="$(node -p "require('./package.json').version")"
+          if npm view "effect-nestjs@${version}" version >/dev/null 2>&1; then
+            echo "effect-nestjs@${version} is already on npm, nothing to publish."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.published.outputs.skip != 'true'
+        run: pnpm check
+      - if: steps.published.outputs.skip != 'true'
+        run: pnpm publish --no-git-checks
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
