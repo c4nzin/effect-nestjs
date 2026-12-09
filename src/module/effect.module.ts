@@ -11,6 +11,6 @@ import type { EffectModuleOptions } from './effect-module.options.js';
       useFactory: (options: EffectModuleOptions) => EffectRuntime.create(options.layer),
     },
   ],
-  exports: [EffectRuntime],
+  exports: [EffectRuntime, EFFECT_MODULE_OPTIONS],
 })
 export class EffectModule extends EffectModuleBase {}

@@ -2,10 +2,12 @@ export {
   applyDecorators,
   ConfigurableModuleBuilder,
   Controller,
+  HttpException,
   Inject,
   Injectable,
   Logger,
   Module,
+  RequestTimeoutException,
   UseInterceptors,
 } from '@nestjs/common';
 export type {
@@ -17,4 +19,4 @@ export type {
   OnApplicationShutdown,
   Provider,
 } from '@nestjs/common';
-export { mergeMap, Observable, of } from 'rxjs';
+export { lastValueFrom, mergeMap, Observable, of } from 'rxjs';
