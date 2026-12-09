@@ -1,6 +1,17 @@
-# effect-nestjs
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/c4nzin/effect-nestjs/HEAD/.github/assets/logo-dark.png">
+    <img src="https://raw.githubusercontent.com/c4nzin/effect-nestjs/HEAD/.github/assets/logo.png" alt="effect-nestjs" width="560">
+  </picture>
+</h1>
 
-Write NestJS handlers with [Effect](https://effect.website), using the decorators you already know.
+<p align="center">Write NestJS handlers with <a href="https://effect.website">Effect</a>, using the decorators you already know.</p>
+
+<p align="center">
+  <a href="https://www.npmjs.com/package/effect-nestjs"><img src="https://img.shields.io/npm/v/effect-nestjs" alt="npm version"></a>
+  <a href="https://github.com/c4nzin/effect-nestjs/actions/workflows/ci.yml"><img src="https://github.com/c4nzin/effect-nestjs/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="./LICENSE"><img src="https://img.shields.io/npm/l/effect-nestjs" alt="license"></a>
+</p>
 
 ```ts
 @EffectController('users')
