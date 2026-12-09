@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.0
 
 - Compile-time service checking for `@EffectController`: register your layer's services once with `declare module 'effect-nestjs' { interface Register { services: ... } }`, or pass them per controller as `@EffectController<Users | Clock>()`. Without either, nothing changes.
 - Input validation with Effect Schema: `@EffectBody`, `@EffectQuery`, `@EffectParam` and `EffectSchemaPipe`. Invalid input answers 400 with every issue and its path.
