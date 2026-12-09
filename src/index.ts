@@ -1,3 +1,15 @@
+export {
+  EffectServiceConflictError,
+  EffectServiceNotFoundError,
+  InvalidEffectFeatureError,
+  RequestScopedEffectServiceError,
+} from './bridge/bridge.errors.js';
+export type { EffectServiceKey, EffectServiceShape } from './bridge/effect-service-key.js';
+export {
+  EffectService,
+  type EffectServiceClass,
+  InjectEffect,
+} from './bridge/effect-service.decorator.js';
 export { EffectController, UseEffect } from './decorators/effect-controller.decorator.js';
 export {
   EffectPipe,
