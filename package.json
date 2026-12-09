@@ -5,12 +5,12 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/c4nzin/effect-example.git"
+    "url": "git+https://github.com/c4nzin/effect-nestjs.git"
   },
   "bugs": {
-    "url": "https://github.com/c4nzin/effect-example/issues"
+    "url": "https://github.com/c4nzin/effect-nestjs/issues"
   },
-  "homepage": "https://github.com/c4nzin/effect-example#readme",
+  "homepage": "https://github.com/c4nzin/effect-nestjs#readme",
   "keywords": [
     "nestjs",
     "effect",
