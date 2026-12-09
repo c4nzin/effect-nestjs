@@ -1,9 +1,14 @@
 import { Cause, Context, Effect, type Exit, Layer, ManagedRuntime } from '../adapters/effect.js';
 import type { OnApplicationShutdown } from '../adapters/nest.js';
+import { nestLoggerLayer } from '../logging/nest-logger.js';
 import type { EffectLayer } from '../module/effect-module.options.js';
 import { EffectRuntimeInitError } from './effect-runtime-init.error.js';
 
 type AnyContext = Context.Context<never>;
+
+export interface EffectRuntimeOptions {
+  readonly logger?: boolean;
+}
 
 export class EffectRuntime implements OnApplicationShutdown {
   private disposed: Promise<void> | undefined;
@@ -13,8 +18,13 @@ export class EffectRuntime implements OnApplicationShutdown {
     private readonly context: AnyContext,
   ) {}
 
-  static async create(layer: EffectLayer = Layer.empty): Promise<EffectRuntime> {
-    const managed = ManagedRuntime.make(layer);
+  static async create(
+    layer: EffectLayer = Layer.empty,
+    options: EffectRuntimeOptions = {},
+  ): Promise<EffectRuntime> {
+    const withLogger =
+      options.logger === false ? layer : Layer.provideMerge(layer, nestLoggerLayer());
+    const managed = ManagedRuntime.make(withLogger);
     const exit = await Effect.runPromiseExit(managed.contextEffect);
     if (exit._tag === 'Failure') {
       await managed.dispose();
@@ -34,6 +44,19 @@ export class EffectRuntime implements OnApplicationShutdown {
     signal?: AbortSignal,
   ): Promise<Exit.Exit<A, E>> {
     return Effect.runPromiseExit(this.provide(effect), { signal });
+  }
+
+  runCallback<A, E, R>(
+    effect: Effect.Effect<A, E, R>,
+    onExit: (exit: Exit.Exit<A, E>) => void,
+    services?: Context.Context<never>,
+  ): () => void {
+    const context = services ? Context.merge(this.context, services) : this.context;
+    const interrupt = Effect.runCallback(
+      Effect.provideContext(effect, context as unknown as Context.Context<R>),
+      { onExit },
+    );
+    return () => interrupt();
   }
 
   dispose(): Promise<void> {

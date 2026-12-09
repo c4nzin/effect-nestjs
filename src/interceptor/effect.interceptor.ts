@@ -13,12 +13,15 @@ import {
 import type { HandlerEffect } from '../decorators/effect-pipe.decorator.js';
 import { findMapping } from '../errors/error-mapping.js';
 import { isGenerator, toEffect } from '../handler/to-effect.js';
+import { onClientDisconnect, requestServices } from '../request/request-context.js';
 import { EFFECT_MODULE_OPTIONS } from '../module/effect-module.definition.js';
 import type { EffectModuleOptions } from '../module/effect-module.options.js';
 import { applyPolicy, hasPolicy } from '../policy/apply-policy.js';
 import { type HandlerPolicy, PolicyCache } from '../policy/handler-policy.js';
 import { EffectRuntime } from '../runtime/effect-runtime.js';
 import { toThrowable } from '../runtime/to-throwable.js';
+
+const NOOP = (): void => undefined;
 
 @Injectable()
 export class EffectInterceptor implements NestInterceptor {
@@ -37,7 +40,7 @@ export class EffectInterceptor implements NestInterceptor {
         const effect = toEffect(result);
         if (effect === undefined) return of(result);
         const policy = this.policies.get(context.getClass(), context.getHandler());
-        return this.run(this.prepare(policy, effect, result, next), policy);
+        return this.run(this.prepare(policy, effect, result, next), policy, context);
       }),
     );
   }
@@ -60,31 +63,46 @@ export class EffectInterceptor implements NestInterceptor {
     );
   }
 
-  private run(effect: HandlerEffect, policy: HandlerPolicy): Observable<unknown> {
+  private run(
+    effect: HandlerEffect,
+    policy: HandlerPolicy,
+    context: ExecutionContext,
+  ): Observable<unknown> {
     return new Observable((subscriber) => {
-      const controller = new AbortController();
       let settled = false;
+      let disconnected = false;
+      let stopListening = NOOP;
 
-      this.runtime.runPromiseExit(effect, controller.signal).then(
+      const interrupt = this.runtime.runCallback(
+        effect,
         (exit) => {
           settled = true;
-          if (Exit.isSuccess(exit)) {
+          stopListening();
+          if (disconnected) {
+            subscriber.complete();
+          } else if (Exit.isSuccess(exit)) {
             subscriber.next(exit.value);
             subscriber.complete();
-          } else if (!controller.signal.aborted) {
+          } else {
             const error = toThrowable(exit.cause);
             const mapping = findMapping(policy.mappings, error);
             subscriber.error(mapping ? mapping.toHttp(error) : error);
           }
         },
-        (error: unknown) => {
-          settled = true;
-          subscriber.error(error);
-        },
+        requestServices(context),
       );
 
+      if (!settled) {
+        stopListening = onClientDisconnect(context, () => {
+          disconnected = true;
+          interrupt();
+        });
+      }
+
       return () => {
-        if (!settled) controller.abort();
+        if (settled) return;
+        stopListening();
+        interrupt();
       };
     });
   }
