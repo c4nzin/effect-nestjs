@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.1
+
+- README: logo for light and dark themes, npm, CI and license badges.
+
 ## 0.2.0
 
 First release. Supports NestJS 12 and Effect 4. (Versions 0.1.x of this package name were used and unpublished by a previous owner in 2025.)

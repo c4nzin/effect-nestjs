@@ -1,6 +1,6 @@
 {
   "name": "effect-nestjs",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Run Effect programs in NestJS: Layer lifecycle, Effect-returning handlers, typed error mapping and request cancellation.",
   "license": "MIT",
   "repository": {
