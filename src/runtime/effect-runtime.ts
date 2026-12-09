@@ -2,6 +2,8 @@ import { Cause, Context, Effect, type Exit, Layer, ManagedRuntime } from '../ada
 import type { OnApplicationShutdown } from '../adapters/nest.js';
 import { nestLoggerLayer } from '../logging/nest-logger.js';
 import type { EffectLayer } from '../module/effect-module.options.js';
+import { EffectServiceConflictError, EffectServiceNotFoundError } from '../bridge/bridge.errors.js';
+import type { EffectServiceKey } from '../bridge/effect-service-key.js';
 import { EffectRuntimeInitError } from './effect-runtime-init.error.js';
 
 type AnyContext = Context.Context<never>;
@@ -15,7 +17,7 @@ export class EffectRuntime implements OnApplicationShutdown {
 
   private constructor(
     private readonly managed: ManagedRuntime.ManagedRuntime<never, unknown>,
-    private readonly context: AnyContext,
+    private context: AnyContext,
   ) {}
 
   static async create(
@@ -57,6 +59,23 @@ export class EffectRuntime implements OnApplicationShutdown {
       { onExit },
     );
     return () => interrupt();
+  }
+
+  service<S>(key: EffectServiceKey<S>): S {
+    const found = Context.getOption(this.context as Context.Context<unknown>, key);
+    if (found._tag === 'None') throw new EffectServiceNotFoundError(key.key);
+    return found.value;
+  }
+
+  register<S>(key: EffectServiceKey<S>, implementation: S): void {
+    if (Context.getOption(this.context as Context.Context<unknown>, key)._tag === 'Some') {
+      throw new EffectServiceConflictError(key.key);
+    }
+    this.context = Context.add(
+      this.context as Context.Context<unknown>,
+      key,
+      implementation,
+    ) as AnyContext;
   }
 
   dispose(): Promise<void> {
