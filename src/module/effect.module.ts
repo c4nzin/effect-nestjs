@@ -1,4 +1,5 @@
-import { DiscoveryModule, type DynamicModule, Module } from '../adapters/nest.js';
+import { DiscoveryModule, DiscoveryService, type DynamicModule, Module } from '../adapters/nest.js';
+import { discoverEffectServices } from '../bridge/discover-effect-services.js';
 import type { EffectServiceKey } from '../bridge/effect-service-key.js';
 import { EffectServiceExplorer } from '../bridge/effect-service.explorer.js';
 import { featureProviders } from '../bridge/feature-providers.js';
@@ -13,12 +14,15 @@ import type { EffectModuleOptions } from './effect-module.options.js';
     EffectServiceExplorer,
     {
       provide: EffectRuntime,
-      inject: [EFFECT_MODULE_OPTIONS],
-      useFactory: (options: EffectModuleOptions) =>
-        EffectRuntime.create(
+      inject: [EFFECT_MODULE_OPTIONS, DiscoveryService],
+      useFactory: async (options: EffectModuleOptions, discovery: DiscoveryService) => {
+        const runtime = await EffectRuntime.create(
           options.layer,
           options.logger === undefined ? {} : { logger: options.logger },
-        ),
+        );
+        runtime.useServiceDiscovery(() => discoverEffectServices(discovery));
+        return runtime;
+      },
     },
   ],
   exports: [EffectRuntime, EFFECT_MODULE_OPTIONS],

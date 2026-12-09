@@ -8,12 +8,19 @@ import { EffectRuntimeInitError } from './effect-runtime-init.error.js';
 
 type AnyContext = Context.Context<never>;
 
+export type DiscoveredServices = ReadonlyArray<readonly [EffectServiceKey, unknown]>;
+
+export type ServiceDiscovery = () => DiscoveredServices;
+
 export interface EffectRuntimeOptions {
   readonly logger?: boolean;
 }
 
 export class EffectRuntime implements OnApplicationShutdown {
   private disposed: Promise<void> | undefined;
+  private discovery: ServiceDiscovery | undefined;
+  private settled = false;
+  private readonly discovered = new Map<string, unknown>();
 
   private constructor(
     private readonly managed: ManagedRuntime.ManagedRuntime<never, unknown>,
@@ -38,6 +45,7 @@ export class EffectRuntime implements OnApplicationShutdown {
   }
 
   runPromise<A, E, R>(effect: Effect.Effect<A, E, R>, signal?: AbortSignal): Promise<A> {
+    this.syncServices();
     return Effect.runPromise(this.provide(effect), { signal });
   }
 
@@ -45,6 +53,7 @@ export class EffectRuntime implements OnApplicationShutdown {
     effect: Effect.Effect<A, E, R>,
     signal?: AbortSignal,
   ): Promise<Exit.Exit<A, E>> {
+    this.syncServices();
     return Effect.runPromiseExit(this.provide(effect), { signal });
   }
 
@@ -53,6 +62,7 @@ export class EffectRuntime implements OnApplicationShutdown {
     onExit: (exit: Exit.Exit<A, E>) => void,
     services?: Context.Context<never>,
   ): () => void {
+    this.syncServices();
     const context = services ? Context.merge(this.context, services) : this.context;
     const interrupt = Effect.runCallback(
       Effect.provideContext(effect, context as unknown as Context.Context<R>),
@@ -62,6 +72,7 @@ export class EffectRuntime implements OnApplicationShutdown {
   }
 
   service<S>(key: EffectServiceKey<S>): S {
+    this.syncServices();
     const found = Context.getOption(this.context as Context.Context<unknown>, key);
     if (found._tag === 'None') throw new EffectServiceNotFoundError(key.key);
     return found.value;
@@ -76,6 +87,42 @@ export class EffectRuntime implements OnApplicationShutdown {
       key,
       implementation,
     ) as AnyContext;
+  }
+
+  useServiceDiscovery(discovery: ServiceDiscovery): void {
+    this.discovery = discovery;
+  }
+
+  syncServices(): void {
+    const discovery = this.discovery;
+    if (discovery === undefined) return;
+    if (this.settled) this.discovery = undefined;
+    const seen = new Set<string>();
+    for (const [key, instance] of discovery()) {
+      if (seen.has(key.key)) throw new EffectServiceConflictError(key.key);
+      seen.add(key.key);
+      this.adopt(key, instance);
+    }
+  }
+
+  settleServices(): void {
+    this.settled = true;
+    this.syncServices();
+  }
+
+  private adopt(key: EffectServiceKey, instance: unknown): void {
+    const previous = this.discovered.get(key.key);
+    if (previous === instance) return;
+    if (previous === undefined) {
+      this.register(key, instance);
+    } else {
+      this.context = Context.add(
+        this.context as Context.Context<unknown>,
+        key,
+        instance,
+      ) as AnyContext;
+    }
+    this.discovered.set(key.key, instance);
   }
 
   dispose(): Promise<void> {

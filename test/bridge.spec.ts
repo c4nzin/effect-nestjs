@@ -1,4 +1,4 @@
-import { Get, Inject, Injectable, Module, Scope } from '@nestjs/common';
+import { Get, Global, Inject, Injectable, Module, Scope } from '@nestjs/common';
 import { REQUEST } from '@nestjs/core';
 import { Test } from '@nestjs/testing';
 import { Context, Effect, Layer } from 'effect';
@@ -115,12 +115,15 @@ describe('Nest <-> Effect DI bridge', () => {
 
   it('fails startup when a service is provided both by the layer and an @EffectService', async () => {
     const UsersLayer = Layer.succeed(Users, { find: () => Effect.die('unused') });
-    const app = await compile([
-      EffectModule.forRoot({ layer: Layer.merge(ClockLive, UsersLayer) }),
-      UsersModule,
-    ]);
+    const startup = async () => {
+      const app = await compile([
+        EffectModule.forRoot({ layer: Layer.merge(ClockLive, UsersLayer) }),
+        UsersModule,
+      ]);
+      await app.init();
+    };
 
-    await expect(app.init()).rejects.toBeInstanceOf(EffectServiceConflictError);
+    await expect(startup()).rejects.toBeInstanceOf(EffectServiceConflictError);
   });
 
   it('rejects anything that is not a service key in forFeature', () => {
@@ -146,6 +149,120 @@ describe('Nest <-> Effect DI bridge', () => {
 
     const app = await compile([EffectModule.forRoot({}), ScopedModule]);
     await expect(app.init()).rejects.toBeInstanceOf(RequestScopedEffectServiceError);
+  });
+
+  it('lets any onModuleInit hook use @EffectService services, whatever the module order', async () => {
+    const seen: string[] = [];
+
+    @Injectable()
+    class EarlyConsumer {
+      constructor(@Inject(EffectRuntime) private readonly runtime: EffectRuntime) {}
+
+      async onModuleInit() {
+        const user = await this.runtime.runPromise(
+          Effect.flatMap(Users, (users) => users.find('u1')).pipe(Effect.provide(ClockLive)),
+        );
+        seen.push(user.name);
+      }
+    }
+
+    @Global()
+    @Module({ providers: [EarlyConsumer] })
+    class EarlyGlobalModule {}
+
+    @Module({ providers: [UserStore, NestUsers] })
+    class ServicesModule {}
+
+    const app = await compile([EarlyGlobalModule, ServicesModule, EffectModule.forRoot({})]);
+    await app.init();
+
+    expect(seen).toEqual(['Ada']);
+    await app.close();
+  });
+
+  it('fails startup when the same @EffectService class is listed in two modules', async () => {
+    @Module({ providers: [UserStore, NestUsers] })
+    class FirstModule {}
+
+    @Module({ providers: [UserStore, NestUsers] })
+    class SecondModule {}
+
+    const app = await compile([EffectModule.forRoot({}), FirstModule, SecondModule]);
+
+    await expect(app.init()).rejects.toBeInstanceOf(EffectServiceConflictError);
+  });
+
+  it('runs effects from a constructor that injects the @EffectService it uses', async () => {
+    @Injectable()
+    class ConstructorConsumer {
+      readonly user: Promise<string>;
+
+      constructor(
+        @Inject(EffectRuntime) runtime: EffectRuntime,
+        @Inject(NestUsers) _users: NestUsers,
+      ) {
+        this.user = runtime.runPromise(
+          Effect.flatMap(Users, (users) => users.find('u1')).pipe(
+            Effect.map((user) => user.name),
+            Effect.provide(ClockLive),
+          ),
+        );
+      }
+    }
+
+    @Module({ providers: [UserStore, NestUsers, ConstructorConsumer] })
+    class ConstructorModule {}
+
+    const app = await compile([EffectModule.forRoot({}), ConstructorModule]);
+    await app.init();
+
+    await expect(app.get(ConstructorConsumer).user).resolves.toBe('Ada');
+    await app.close();
+  });
+
+  it('replaces a service captured before it was constructed with the real instance', async () => {
+    class Greeting extends Context.Service<Greeting, { readonly text: () => string }>()(
+      'test/Greeting',
+    ) {}
+
+    const SLOW_DEPENDENCY = Symbol('SLOW_DEPENDENCY');
+    const slowDependency = {
+      provide: SLOW_DEPENDENCY,
+      useFactory: async () => {
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        return { value: 'hello' };
+      },
+    };
+
+    @EffectService(Greeting)
+    class NestGreeting {
+      private readonly value: string;
+      constructor(@Inject(SLOW_DEPENDENCY) dependency: { readonly value: string }) {
+        this.value = dependency.value;
+      }
+      text() {
+        return this.value;
+      }
+    }
+
+    @Injectable()
+    class EagerCaller {
+      constructor(@Inject(EffectRuntime) runtime: EffectRuntime) {
+        void runtime.runPromise(Effect.void);
+      }
+    }
+
+    @Module({ providers: [EagerCaller, slowDependency, NestGreeting] })
+    class EagerModule {}
+
+    const app = await compile([EffectModule.forRoot({}), EagerModule]);
+    await app.init();
+
+    const text = await app
+      .get(EffectRuntime)
+      .runPromise(Effect.map(Greeting, (greeting) => greeting.text()));
+    expect(text).toBe('hello');
+    await app.close();
   });
 
   it('checks at compile time that an @EffectService implements the service shape', () => {
