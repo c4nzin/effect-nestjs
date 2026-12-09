@@ -33,6 +33,6 @@ jobs:
       - if: steps.published.outputs.skip != 'true'
         run: pnpm check
       - if: steps.published.outputs.skip != 'true'
-        run: pnpm publish --no-git-checks
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: npm install --global npm@latest
+      - if: steps.published.outputs.skip != 'true'
+        run: npm publish --ignore-scripts --access public
