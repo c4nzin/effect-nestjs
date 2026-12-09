@@ -1,0 +1,40 @@
+name: Canary
+
+on:
+  schedule:
+    - cron: '0 6 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  upcoming:
+    name: Against ${{ matrix.target }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: latest releases
+            effect: latest
+          - target: effect snapshot
+            effect: snapshot
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: >
+          pnpm add -D
+          effect@${{ matrix.effect }}
+          @nestjs/common@latest
+          @nestjs/core@latest
+          @nestjs/platform-express@latest
+          @nestjs/testing@latest
+          rxjs@latest
+      - run: pnpm typecheck
+      - run: pnpm test
