@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.0
+
+- Compile-time service checking for `@EffectController`: register your layer's services once with `declare module 'effect-nestjs' { interface Register { services: ... } }`, or pass them per controller as `@EffectController<Users | Clock>()`. Without either, nothing changes.
+- Input validation with Effect Schema: `@EffectBody`, `@EffectQuery`, `@EffectParam` and `EffectSchemaPipe`. Invalid input answers 400 with every issue and its path.
+- The release workflow skips versions that are already on npm.
+
 ## 0.2.1
 
 - README: logo for light and dark themes, npm, CI and license badges.
