@@ -39,3 +39,17 @@ export type {
 export type { EffectLayer, EffectModuleOptions } from './module/effect-module.options.js';
 export { EffectRuntime, type EffectRuntimeOptions } from './runtime/effect-runtime.js';
 export { EffectRuntimeInitError } from './runtime/effect-runtime-init.error.js';
+export type {
+  BuiltInServices,
+  CheckedController,
+  MissingEffectServices,
+  Register,
+  RequirementsOf,
+} from './typing/requirements.js';
+export {
+  type DecodeSchema,
+  EffectSchemaPipe,
+  type ValidationErrorBody,
+  type ValidationIssue,
+} from './validation/effect-schema.pipe.js';
+export { EffectBody, EffectParam, EffectQuery } from './validation/schema-params.decorator.js';

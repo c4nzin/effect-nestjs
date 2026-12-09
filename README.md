@@ -161,6 +161,47 @@ export class ReportsController {
 }
 ```
 
+### Validating input with Schema
+
+Use `@EffectBody`, `@EffectQuery` and `@EffectParam` instead of `@Body`, `@Query` and `@Param` to decode what comes in with an Effect `Schema`:
+
+```ts
+import { Schema } from 'effect';
+
+const CreateUser = Schema.Struct({
+  name: Schema.String,
+  age: Schema.FiniteFromString,
+});
+
+@EffectController('users')
+export class UsersController {
+  @Post()
+  *create(@EffectBody(CreateUser) body: typeof CreateUser.Type) {
+    const users = yield* Users;
+    return yield* users.create(body);
+  }
+
+  @Get(':id')
+  *findOne(@EffectParam('id', Schema.FiniteFromString) id: number) { ... }
+
+  @Get()
+  *list(@EffectQuery('page', Schema.FiniteFromString) page: number) { ... }
+}
+```
+
+Your handler gets the decoded value, after the schema's transformations: `age` above arrives as a number, not a string. Without a name, `@EffectQuery(Paging)` and `@EffectParam(Params)` decode the whole query or parameter object.
+
+When the input doesn't match, the handler isn't called and the client gets a 400 that lists every problem:
+
+```bash
+$ curl -X POST localhost:3000/users -H 'content-type: application/json' -d '{"name": 1, "age": "old"}'
+{"statusCode":400,"message":"Validation failed","issues":[{"path":["name"],"message":"Expected string"},{"path":["age"],"message":"Expected a finite number"}]}
+```
+
+One thing to watch for: `Schema.NumberFromString` turns text that isn't a number into `NaN` instead of failing. To reject it, use `Schema.FiniteFromString` as above.
+
+These decorators are ordinary Nest pipes underneath (`EffectSchemaPipe`), so they work in plain `@Controller` classes as well, and you can pass `new EffectSchemaPipe(schema)` anywhere Nest accepts a pipe.
+
 ### Turning failures into responses
 
 `@MapError` takes the error to match and what to answer with. You can match an error class (checked with `instanceof`) or a `_tag` string. You can answer with an exception class, a status code, or a function that builds the exception yourself:
@@ -334,6 +375,39 @@ Mistakes here stop the app at startup with a message that says what to fix, so t
 
 You can use `@EffectService` services in constructors, in `onModuleInit` hooks of any module, and in requests. A constructor that runs an effect needing an `@EffectService` must inject that class, the same way it would inject anything else it depends on. That's what tells Nest to create it first.
 
+### Checking services at compile time
+
+By default, TypeScript doesn't check that the services your handlers use are actually provided. You can turn that check on by telling the package what your layer provides. Do it once, next to your layer:
+
+```ts
+import type { Layer } from 'effect';
+
+export const AppLive = Layer.mergeAll(UsersLive, BillingLive);
+
+declare module 'effect-nestjs' {
+  interface Register {
+    services: Layer.Success<typeof AppLive>;
+  }
+}
+```
+
+From then on, every `@EffectController` is checked. A handler that uses a service the layer doesn't provide is a compile error that names the handler and the missing service:
+
+```
+Type '() => Effect<number, never, Billing>' is not assignable to type
+'MissingEffectServices<"total", Billing>'.
+```
+
+`HttpRequest` and `NestContext` always count as provided, because the package supplies them itself. Services registered with `@EffectService` are not part of your layer's type, so add them to the union yourself: `services: Layer.Success<typeof AppLive> | Users`.
+
+You can also check one controller against a list you write out, without registering anything globally:
+
+```ts
+@EffectController<Users | Clock>('users')
+```
+
+If you don't register and don't pass a type, nothing is checked, which is how the package behaved before.
+
 ### Running effects outside controllers
 
 For jobs, event handlers, or anything else that isn't a controller, inject `EffectRuntime`:
@@ -371,7 +445,7 @@ For a service implemented with `@EffectService`, use Nest's usual `overrideProvi
 
 ## Things to know
 
-- **What a handler needs is checked when it runs, not when it compiles.** TypeScript can't connect a decorator to the layer in `forRoot`. If a handler uses a service that nothing provides, that request fails with a "service not found" defect and a 500. A test that calls each endpoint once will catch this.
+- **The compile-time service check is opt-in.** Without `Register` or a type on `@EffectController`, a handler that uses a missing service fails at runtime with a "service not found" defect and a 500. See [Checking services at compile time](#checking-services-at-compile-time).
 - **Missing `@MapError` mappings aren't caught by the compiler either.** An error you forgot to map goes to Nest's exception handling, which is a 500 unless you have a filter for it.
 - **Built for HTTP.** Cancellation and `HttpRequest` only exist for HTTP requests. Microservice and WebSocket handlers are not tested yet.
 

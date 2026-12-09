@@ -1,5 +1,7 @@
 export {
   applyDecorators,
+  BadRequestException,
+  Body,
   ConfigurableModuleBuilder,
   Controller,
   HttpException,
@@ -7,6 +9,8 @@ export {
   Injectable,
   Logger,
   Module,
+  Param,
+  Query,
   RequestTimeoutException,
   UseInterceptors,
 } from '@nestjs/common';
@@ -18,6 +22,7 @@ export type {
   NestInterceptor,
   OnApplicationShutdown,
   OnModuleInit,
+  PipeTransform,
   Provider,
 } from '@nestjs/common';
 export { DiscoveryModule, DiscoveryService } from '@nestjs/core';
