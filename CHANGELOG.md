@@ -3,6 +3,7 @@
 ## Unreleased
 
 - An example project, [`examples/todo-api`](https://github.com/c4nzin/effect-nestjs/tree/main/examples/todo-api): a complete to-do API with tests, run with `pnpm example`.
+- README: a table of contents, and sections for what was missing or only mentioned in passing: `forRootAsync` and the module options, `@Span`, decorators on the controller and the order they apply in, a global `EffectInterceptor`, `makeNestLogger`, the startup error classes, and every `EffectRuntime` method.
 
 ## 0.3.0
 

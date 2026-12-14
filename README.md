@@ -27,6 +27,31 @@ export class UsersController {
 }
 ```
 
+## Contents
+
+- [Why this exists](#why-this-exists)
+- [Installation](#installation)
+- [A first endpoint](#a-first-endpoint)
+- [Example project](#example-project)
+- In depth
+  - [Configuring the module](#configuring-the-module)
+  - [Handlers](#handlers)
+  - [Validating input with Schema](#validating-input-with-schema)
+  - [Turning failures into responses](#turning-failures-into-responses)
+  - [Retries and timeouts](#retries-and-timeouts)
+  - [Tracing with @Span](#tracing-with-span)
+  - [Your own operators with @EffectPipe](#your-own-operators-with-effectpipe)
+  - [Decorators on the controller](#decorators-on-the-controller)
+  - [Reading the request](#reading-the-request)
+  - [When the client goes away](#when-the-client-goes-away)
+  - [Logs](#logs)
+  - [Sharing services between Nest and Effect](#sharing-services-between-nest-and-effect)
+  - [Checking services at compile time](#checking-services-at-compile-time)
+  - [Running effects outside controllers](#running-effects-outside-controllers)
+- [Testing](#testing)
+- [Things to know](#things-to-know)
+- [Versions and compatibility](#versions-and-compatibility)
+
 ## Why this exists
 
 NestJS gives an application its shape: modules, controllers, guards, pipes, dependency injection. Effect gives the code inside it things a `Promise` doesn't have: errors you can see in the type, retries and timeouts that compose, cancellation that actually stops work, and resources that are always released.
@@ -141,6 +166,32 @@ The second request failed with `UserNotFound`, and `@MapError` turned that into 
 
 ## In depth
 
+### Configuring the module
+
+`EffectModule.forRoot` takes these options. All of them are optional.
+
+| Option     | What it does                                                                 |
+| ---------- | ---------------------------------------------------------------------------- |
+| `layer`    | The layer your handlers run with. It is built once, at startup.             |
+| `errors`   | Error mappings for the whole app. See [Turning failures into responses](#turning-failures-into-responses). |
+| `logger`   | `false` keeps Effect's own logger instead of the Nest logger. See [Logs](#logs). |
+| `isGlobal` | `true` by default. With `false`, only modules that import `EffectModule` can inject `EffectRuntime`. |
+
+When the layer depends on something Nest provides, such as configuration, use `forRootAsync`. It works like `forRootAsync` in other Nest modules:
+
+```ts
+EffectModule.forRootAsync({
+  imports: [ConfigModule],
+  inject: [ConfigService],
+  useFactory: (config: ConfigService) => ({
+    layer: UsersLive.pipe(Layer.provide(DatabaseLive(config.getOrThrow('DATABASE_URL')))),
+    errors: [mapError(UserNotFound, NotFoundException)],
+  }),
+});
+```
+
+`DatabaseLive` here stands for your own function that returns a layer. The factory may be `async`. Instead of `useFactory` you can pass `useClass` (or `useExisting`) with a class whose `create()` method returns the options.
+
 ### Handlers
 
 Any handler in an `@EffectController` can:
@@ -151,6 +202,8 @@ Any handler in an `@EffectController` can:
 - return something ordinary: a value, a `Promise`, an `Observable`.
 
 The last kind is passed through untouched, so you can move a controller over one method at a time.
+
+`@EffectController` takes the same arguments as `@Controller`: a path, a list of paths, or an options object such as `@EffectController({ path: 'users', version: '2' })`.
 
 If you'd rather keep `@Controller`, add `@UseEffect()` to the class, or only to the methods that need it:
 
@@ -164,6 +217,21 @@ export class ReportsController {
   }
 }
 ```
+
+To make every controller in the app accept effects without decorating each one, register the interceptor globally:
+
+```ts
+import { APP_INTERCEPTOR } from '@nestjs/core';
+import { EffectInterceptor } from 'effect-nestjs';
+
+@Module({
+  imports: [EffectModule.forRoot({ layer: AppLive })],
+  providers: [{ provide: APP_INTERCEPTOR, useClass: EffectInterceptor }],
+})
+export class AppModule {}
+```
+
+Handlers that return ordinary values are still passed through untouched. The compile-time service check only applies to `@EffectController` classes.
 
 ### Validating input with Schema
 
@@ -275,9 +343,35 @@ Each retry calls the handler again, so a generator starts over from the top. Nes
 
 Invalid options, such as `@Retry(-1)`, are caught when the app starts, not on the first request.
 
-### Tracing and your own operators
+### Tracing with @Span
 
-`@Span()` runs the handler inside `Effect.withSpan`. The name defaults to `ControllerName.methodName`, or you can choose one: `@Span('users.find')`, `@Span({ name: 'users.find', attributes: { team: 'core' } })`. Spans go to whatever tracer you provide in your layer, for example through `@effect/opentelemetry`.
+`@Span` runs the handler inside `Effect.withSpan`, so each request gets a span:
+
+```ts
+@EffectController('users')
+@Span()
+export class UsersController {
+  @Get(':id')
+  *findOne(@Param('id') id: string) {
+    yield* Effect.annotateCurrentSpan('user.id', id);
+    const users = yield* Users;
+    return yield* users.findById(id);
+  }
+
+  @Post()
+  @Span({ name: 'users.create', attributes: { team: 'core' } })
+  *create(@EffectBody(CreateUser) body: typeof CreateUser.Type) { ... }
+}
+```
+
+- On the controller, `@Span()` gives every handler its own span, named `ControllerName.methodName`: `UsersController.findOne` above.
+- On a method, it replaces the controller's. Pass a name (`@Span('users.find')`) or an object with `name` and `attributes`. Attributes are set on the span when it starts.
+- Inside the handler, `Effect.annotateCurrentSpan` adds attributes that are only known at run time, like the id above. Spans your services create with `Effect.withSpan` become children of the handler's span.
+- The span covers the whole call: retries and the timeout happen inside it.
+
+Spans are sent to the tracer your layer provides, for example an OpenTelemetry exporter. Without one, they are still created but not exported anywhere.
+
+### Your own operators with @EffectPipe
 
 For anything the decorators don't cover, `@EffectPipe` gives you the handler's effect and uses whatever you return instead:
 
@@ -290,6 +384,22 @@ For anything the decorators don't cover, `@EffectPipe` gives you the handler's e
 ```
 
 The type parameters tell TypeScript what the effect produces and how it fails, so `catchTag` and similar operators are fully typed. Pipes on a method run inside the pipes on its controller.
+
+### Decorators on the controller
+
+`@Retry`, `@Timeout`, `@Span`, `@MapError` and `@EffectPipe` can all go on the controller class, where they apply to every handler. When the same decorator is on both:
+
+- `@Retry`, `@Timeout` and `@Span`: the method's **replaces** the controller's. A controller with `@Timeout('2 seconds')` can give one slow endpoint `@Timeout('30 seconds')`.
+- `@MapError` and `@EffectPipe`: both **apply**. The method's come first: its mappings are tried first and its pipes run inside the controller's.
+
+Around the handler, they are applied in this order, from the inside out:
+
+1. `@EffectPipe`
+2. `@Retry`
+3. `@Timeout`
+4. `@Span`
+
+So a pipe runs again on every retry, the timeout limits all attempts together, and the span covers everything. `@MapError` comes last, once the result is final.
 
 ### Reading the request
 
@@ -323,6 +433,19 @@ This is the part that's hardest to get with promises, and it's what keeps abando
 ### Logs
 
 Effect's log functions write to the Nest logger, with the levels mapped as you'd expect (`logInfo` to `log`, `logWarning` to `warn`, `logError` to `error`, and so on). When you log a `Cause`, the full, readable cause is printed too. If you'd rather keep Effect's own logger, pass `logger: false` to `forRoot`.
+
+Logs appear with the context `Effect`. To use a different Nest logger or context, turn the built-in one off and add `makeNestLogger` to your layer:
+
+```ts
+import { Logger as NestLogger } from '@nestjs/common';
+import { Layer, Logger } from 'effect';
+import { makeNestLogger } from 'effect-nestjs';
+
+EffectModule.forRoot({
+  layer: Layer.mergeAll(AppLive, Logger.layer([makeNestLogger(new NestLogger('Billing'))])),
+  logger: false,
+});
+```
 
 ### Sharing services between Nest and Effect
 
@@ -373,9 +496,12 @@ export class InvoiceService {
 
 Mistakes here stop the app at startup with a message that says what to fix, so they don't turn up later as a confusing 500. That happens when:
 
-- a service you inject isn't provided by the layer,
-- the same service is provided twice (by the layer and an `@EffectService`, or by one class listed in two modules),
-- an `@EffectService` depends on a request-scoped provider. Effect services live for the whole app, so for per-request data use `HttpRequest` instead.
+- a service you inject isn't provided by the layer (`EffectServiceNotFoundError`),
+- the same service is provided twice, by the layer and an `@EffectService`, or by one class listed in two modules (`EffectServiceConflictError`),
+- `forFeature` is given something that isn't an Effect service (`InvalidEffectFeatureError`),
+- an `@EffectService` depends on a request-scoped provider (`RequestScopedEffectServiceError`). Effect services live for the whole app, so for per-request data use `HttpRequest` instead.
+
+A layer that fails to build stops startup with `EffectRuntimeInitError`, as described in [A first endpoint](#give-the-layer-to-nest). All of these are exported, so you can check for them in a startup script or a test.
 
 You can use `@EffectService` services in constructors, in `onModuleInit` hooks of any module, and in requests. A constructor that runs an effect needing an `@EffectService` must inject that class, the same way it would inject anything else it depends on. That's what tells Nest to create it first.
 
@@ -428,7 +554,23 @@ export class NightlySync {
 }
 ```
 
-It runs effects with the same layer and services as your handlers. Besides `runPromise` there's `runPromiseExit`, if you want the `Exit` instead of a rejected promise; both accept an `AbortSignal`. And there's `runCallback`, which takes an `onExit` callback and returns a function that interrupts the effect.
+It runs effects with the same layer and services as your handlers, `@EffectService` classes included. It has these methods:
+
+| Method | What it does |
+| ------ | ------------ |
+| `runPromise(effect, signal?)` | Runs the effect and resolves with its value. A failure rejects the promise. |
+| `runPromiseExit(effect, signal?)` | Resolves with the `Exit`, so a failure doesn't reject. |
+| `runCallback(effect, onExit)` | Starts the effect, calls `onExit` when it ends, and returns a function that interrupts it. |
+| `service(Tag)` | Returns a service directly, without running an effect. Throws `EffectServiceNotFoundError` if it isn't provided. |
+
+Pass an `AbortSignal` to stop the effect from outside, for example when a job is cancelled:
+
+```ts
+const controller = new AbortController();
+const done = this.runtime.runPromise(syncUsers, controller.signal);
+
+controller.abort(); // syncUsers is interrupted and its finalizers run
+```
 
 ## Testing
 
