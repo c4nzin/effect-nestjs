@@ -44,13 +44,15 @@
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc --noEmit && tsc -p test/types/register",
-    "lint": "oxlint --type-aware src/ test/",
-    "format": "prettier --write \"src/**/*.ts\" \"test/**/*.ts\"",
+    "typecheck:examples": "tsc -p examples/todo-api --noEmit",
+    "lint": "oxlint --type-aware src/ test/ examples/",
+    "format": "prettier --write \"src/**/*.ts\" \"test/**/*.ts\" \"examples/*/{src,test}/**/*.ts\"",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:cov": "vitest run --coverage",
     "prepublishOnly": "pnpm check",
-    "check": "pnpm typecheck && pnpm lint && pnpm test:cov && pnpm build"
+    "check": "pnpm typecheck && pnpm lint && pnpm test:cov && pnpm build && pnpm typecheck:examples",
+    "example": "pnpm build && tsc -p examples/todo-api && node examples/todo-api/build/src/main.js"
   },
   "peerDependencies": {
     "@nestjs/common": "^12.0.0",

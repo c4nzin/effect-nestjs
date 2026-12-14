@@ -135,6 +135,10 @@ $ curl localhost:3000/users/2
 
 The second request failed with `UserNotFound`, and `@MapError` turned that into a `NotFoundException`. Notice that the response doesn't say which id was missing. Unless you ask for it, nothing from your error is sent to the client.
 
+## Example project
+
+[`examples/todo-api`](https://github.com/c4nzin/effect-nestjs/tree/main/examples/todo-api) is a complete to-do API: create, list, update and delete, with validation, error mapping, a scoped layer, a service shared between Nest and Effect, the compile-time service check, and end-to-end tests. Run it with `pnpm example` from the repository root.
+
 ## In depth
 
 ### Handlers

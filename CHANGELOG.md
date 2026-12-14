@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- An example project, [`examples/todo-api`](https://github.com/c4nzin/effect-nestjs/tree/main/examples/todo-api): a complete to-do API with tests, run with `pnpm example`.
+
 ## 0.3.0
 
 - Compile-time service checking for `@EffectController`: register your layer's services once with `declare module 'effect-nestjs' { interface Register { services: ... } }`, or pass them per controller as `@EffectController<Users | Clock>()`. Without either, nothing changes.

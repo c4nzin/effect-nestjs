@@ -20,7 +20,7 @@
   },
   "overrides": [
     {
-      "files": ["src/adapters/**", "test/**", "**/*.spec.ts"],
+      "files": ["src/adapters/**", "test/**", "examples/**", "**/*.spec.ts"],
       "rules": {
         "eslint/no-restricted-imports": "off"
       }
